@@ -5,32 +5,56 @@ load_dotenv()
 
 
 class Settings:
-    PROJECT_NAME = "IA_AV"
-    VERSION = "1.0.0"
+    PROJECT_NAME: str = "IA_AV"
+    VERSION: str = "1.0.0"
 
+    # =========================
     # STORAGE
-    UPLOAD_DIR = os.getenv("UPLOAD_DIR", "data/images")
-    PROCESSED_DIR = os.getenv("PROCESSED_DIR", "data/processed")
-    EVENTS_FILE = os.getenv("EVENTS_FILE", "data/events.json")
+    # =========================
+    UPLOAD_DIR: str = os.getenv("UPLOAD_DIR", "data/images")
+    PROCESSED_DIR: str = os.getenv("PROCESSED_DIR", "data/processed")
+    EVENTS_FILE: str = os.getenv("EVENTS_FILE", "data/events.json")
 
+    # =========================
+    # YOLO ✅ añadido
+    # =========================
+    YOLO_MODEL: str = os.getenv("YOLO_MODEL", "yolov8n.pt")
+    YOLO_CONF: float = float(os.getenv("YOLO_CONF", "0.35"))
+    YOLO_IOU: float = float(os.getenv("YOLO_IOU", "0.5"))
+
+    # =========================
     # ESP32 AUTH
-    DEVICE_API_KEY = os.getenv("DEVICE_API_KEY", "ESP32_OBRA_KEY_001")
+    # =========================
+    DEVICE_API_KEY: str = os.getenv("DEVICE_API_KEY", "")  # ✅ sin default sensible
 
+    # =========================
     # JWT AUTH
-    SECRET_KEY = os.getenv("SECRET_KEY", "super_secret_jwt_key_2026")
-    ALGORITHM = os.getenv("ALGORITHM", "HS256")
-    ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 60))
+    # =========================
+    SECRET_KEY: str = os.getenv("SECRET_KEY", "")  # ✅ sin default sensible
+    ALGORITHM: str = os.getenv("ALGORITHM", "HS256")
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = int(
+        os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60")
+    )
 
+    # =========================
     # ADMIN
-    ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
-    ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "Valdes21")
+    # =========================
+    ADMIN_USERNAME: str = os.getenv("ADMIN_USERNAME", "")  # ✅ sin default sensible
+    ADMIN_PASSWORD: str = os.getenv("ADMIN_PASSWORD", "")  # ✅ sin default sensible
 
+    # =========================
     # TELEGRAM
-    TG_BOT_TOKEN = os.getenv("TG_BOT_TOKEN", "")
-    TG_CHAT_ID = os.getenv("TG_CHAT_ID", "")
+    # =========================
+    TG_BOT_TOKEN: str = os.getenv("TG_BOT_TOKEN", "")
+    TG_CHAT_ID: str = os.getenv("TG_CHAT_ID", "")
+    TG_ANTI_SPAM_SECONDS: int = int(
+        os.getenv("TG_ANTI_SPAM_SECONDS", "10")
+    )  # ✅ añadido
 
+    # =========================
     # FRONTEND
-    FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
+    # =========================
+    FRONTEND_URL: str = os.getenv("FRONTEND_URL", "http://localhost:5173")
 
 
 settings = Settings()

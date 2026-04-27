@@ -1,112 +1,70 @@
-import requests
 import time
+import os
+import requests
 
-# ==============================
-# CONFIGURACIÓN TELEGRAM
-# ==============================
-TELEGRAM_TOKEN = "TU_TOKEN_AQUI"
-CHAT_ID = "TU_CHAT_ID"
+# =========================
+# CONFIG TELEGRAM (.env)
+# =========================
+BOT_TOKEN = os.getenv("TG_BOT_TOKEN")
+CHAT_ID = os.getenv("TG_CHAT_ID")
 
-# ==============================
-# CONFIG ANTI-SPAM
-# ==============================
-COOLDOWN_SECONDS = 15  # tiempo mínimo entre alertas
-last_alert_time = 0
-
-# Estado anterior para evitar repetir alertas iguales
-last_alert_state = {"persons": 0, "helmet_status": "unknown"}
-
-
-# ==============================
-# ENVÍO MENSAJE
-# ==============================
-def send_telegram_message(message):
-    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
-
-    payload = {"chat_id": CHAT_ID, "text": message}
-
-    try:
-        requests.post(url, data=payload, timeout=5)
-    except Exception as e:
-        print("❌ Error enviando mensaje:", e)
+# =========================
+# VALIDACIÓN CRÍTICA
+# =========================
+if not BOT_TOKEN or not CHAT_ID:
+    print("⚠️ ERROR: Telegram no configurado en .env")
 
 
-# ==============================
-# ENVÍO FOTO
-# ==============================
-def send_telegram_photo(image_path):
-    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendPhoto"
-
-    try:
-        with open(image_path, "rb") as photo:
-            requests.post(
-                url, data={"chat_id": CHAT_ID}, files={"photo": photo}, timeout=10
-            )
-    except Exception as e:
-        print("❌ Error enviando imagen:", e)
+# =========================
+# ANTI-SPAM INTELIGENTE
+# =========================
+LAST_ALERT = {}
+COOLDOWN = 10  # segundos
 
 
-# ==============================
-# CONTROL ANTI-SPAM (TIEMPO)
-# ==============================
-def can_send_alert():
-    global last_alert_time
-
+# =========================
+# FUNCIÓN PRINCIPAL
+# =========================
+def send_telegram(message, image=None, key="default"):
     now = time.time()
 
-    if now - last_alert_time >= COOLDOWN_SECONDS:
-        last_alert_time = now
-        return True
+    # anti-spam por evento
+    last_time = LAST_ALERT.get(key)
 
-    return False
+    if last_time and (now - last_time < COOLDOWN):
+        print("⛔ Anti-spam activado")
+        return False
 
+    LAST_ALERT[key] = now
 
-# ==============================
-# CONTROL ANTI-SPAM (ESTADO)
-# ==============================
-def is_new_event(result):
-    global last_alert_state
+    try:
+        # =========================
+        # ENVÍO FOTO
+        # =========================
+        if image and os.path.exists(image):
+            url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
 
-    # comparar con estado anterior
-    if (
-        result["persons"] != last_alert_state["persons"]
-        or result["helmet_status"] != last_alert_state["helmet_status"]
-    ):
-        last_alert_state = {
-            "persons": result["persons"],
-            "helmet_status": result["helmet_status"],
-        }
-        return True
+            with open(image, "rb") as photo:
+                r = requests.post(
+                    url,
+                    data={"chat_id": CHAT_ID, "caption": message},
+                    files={"photo": photo},
+                    timeout=10,
+                )
 
-    return False
+        # =========================
+        # ENVÍO TEXTO
+        # =========================
+        else:
+            url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
 
+            r = requests.post(
+                url, data={"chat_id": CHAT_ID, "text": message}, timeout=10
+            )
 
-# ==============================
-# LÓGICA PRINCIPAL DE ALERTAS
-# ==============================
-def check_alerts(result):
-    alerts = []
+        print("📤 Telegram status:", r.status_code)
+        return r.status_code == 200
 
-    # condición de alerta
-    if result["persons"] > 0 and result["helmet_status"] == "not_detected":
-
-        message = (
-            "⚠️ ALERTA DE SEGURIDAD EN OBRA\n"
-            f"👷 Personas detectadas: {result['persons']}\n"
-            "❌ Casco NO detectado\n"
-            "📍 Acción requerida"
-        )
-
-        alerts.append(message)
-
-        # 🔥 CONTROL TOTAL ANTI-SPAM
-        if can_send_alert() and is_new_event(result):
-            print("🚨 Enviando alerta a Telegram")
-
-            send_telegram_message(message)
-
-            # enviar imagen procesada (opcional pero recomendado)
-            if "processed_image" in result:
-                send_telegram_photo(result["processed_image"])
-
-    return alerts
+    except Exception as e:
+        print("❌ Telegram error:", e)
+        return False

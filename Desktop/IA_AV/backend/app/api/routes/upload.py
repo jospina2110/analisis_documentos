@@ -4,36 +4,43 @@ from app.services.image_service import save_raw_image, build_image_url
 from app.services.detector import detect_objects
 from app.services.event_service import save_event
 from app.services.telegram_service import send_telegram_alert
-from app.models.events import EventData, Event, UploadResponse
+from datetime import datetime
+from app.models.events import (
+    EventData,
+    Event,
+    UploadResponse,
+    DetectionResult,
+)
 
 router = APIRouter()
 
 
 # =========================
-# LÓGICA DE ALERTAS
+# ALERT ENGINE
 # =========================
 def check_alerts(result: dict) -> list[str]:
     alerts = []
-    persons = result.get("persons", 0)
 
+    persons = result.get("persons", 0)
+    helmet_status = result.get("helmet_status", "unknown")
+
+    # Persona detectada
     if persons > 0:
         alerts.append("👷 Persona detectada")
 
+    # Alta ocupación
     if persons >= 3:
         alerts.append("🚨 Alta ocupación")
 
-    # La alerta de casco solo se activa cuando el detector de EPP
-    # esté implementado y devuelva explícitamente "not_detected".
-    # Mientras helmet_status sea "not_implemented", esta rama nunca
-    # se ejecuta, evitando falsos positivos.
-    if result.get("helmet_status") == "not_detected":
+    # Casco no detectado
+    if helmet_status == "not_detected":
         alerts.append("⚠️ Casco no detectado")
 
     return alerts
 
 
 # =========================
-# ENDPOINT UPLOAD (ESP32)
+# UPLOAD ENDPOINT
 # =========================
 @router.post("/upload", response_model=UploadResponse)
 async def upload_image(
@@ -41,47 +48,103 @@ async def upload_image(
     device: dict = Depends(verify_device_api_key),
 ):
     """
-    Endpoint protegido para dispositivos ESP32-CAM.
-    Requiere header: X-API-Key: <clave configurada en .env>
+    Endpoint seguro para dispositivos ESP32-CAM
+
+    Headers requeridos:
+    - X-API-Key
+    - X-Device-ID
     """
+
     image_bytes = await request.body()
 
     if not image_bytes:
-        raise HTTPException(status_code=400, detail="No se recibió imagen")
+        raise HTTPException(
+            status_code=400,
+            detail="No se recibió imagen"
+        )
 
     try:
+        # =========================
+        # GUARDAR IMAGEN ORIGINAL
+        # =========================
         file_path = save_raw_image(image_bytes)
-        result = detect_objects(file_path)
-        alerts = check_alerts(result)
-        processed_image_url = build_image_url(result.get("processed_image", file_path))
 
+        # =========================
+        # DETECCIÓN IA
+        # =========================
+        raw_result = detect_objects(file_path)
+
+        # =========================
+        # ALERTAS
+        # =========================
+        alerts = check_alerts(raw_result)
+
+        # =========================
+        # URL IMAGEN PROCESADA
+        # =========================
+        processed_image_url = build_image_url(
+            raw_result.get("processed_image", file_path)
+        )
+
+        # =========================
+        # RESULTADO NORMALIZADO
+        # =========================
+        detection_result = DetectionResult(
+            persons=raw_result.get("persons", 0),
+            helmets=raw_result.get("helmets", 0),
+            helmet_status=raw_result.get(
+                "helmet_status",
+                "not_implemented"
+            ),
+            processed_image=processed_image_url,
+        )
+
+        # =========================
+        # EVENT DATA
+        # =========================
         event_data = EventData(
             device_id=device["device_id"],
             file=file_path,
             processed_image=processed_image_url,
-            result=result,
+            result=detection_result,
             alerts=alerts,
         )
-        save_event(Event(data=event_data).model_dump())
 
+        # =========================
+        # EVENTO FINAL
+        # =========================
+        save_event({
+            "timestamp": datetime.now().isoformat(),
+            "data": event_data.model_dump(),
+        })          
+
+        # =========================
+        # TELEGRAM
+        # =========================
         if alerts:
             send_telegram_alert(
                 message=(
                     f"🚨 ALERTA EN OBRA\n"
                     f"📍 Dispositivo: {device['device_id']}\n"
-                    f"👷 Personas: {result.get('persons', 0)}\n"
-                    f"🪖 Casco: {result.get('helmet_status', 'unknown')}\n"
+                    f"👷 Personas: {detection_result.persons}\n"
+                    f"🪖 Casco: {detection_result.helmet_status}\n"
                     f"⚠️ Alertas: {', '.join(alerts)}"
                 ),
-                image_path=result.get("processed_image", file_path),
+                image_path=raw_result.get(
+                    "processed_image",
+                    file_path
+                ),
                 key=f"{device['device_id']}_alert",
             )
 
+        # =========================
+        # RESPUESTA FRONTEND
+        # =========================
         return UploadResponse(
             status="success",
             device_id=device["device_id"],
-            persons=result.get("persons", 0),
-            helmet_status=result.get("helmet_status", "not_implemented"),
+            persons=detection_result.persons,
+            helmet_status=detection_result.helmet_status,
             alerts=alerts,
             processed_image=processed_image_url,
             event_saved=True,
@@ -89,5 +152,9 @@ async def upload_image(
 
     except HTTPException:
         raise
+
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(
+            status_code=500,
+            detail=f"Upload processing error: {str(e)}"
+        )

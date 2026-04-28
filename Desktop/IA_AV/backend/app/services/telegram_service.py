@@ -2,32 +2,32 @@ import requests
 import time
 import os
 from dotenv import load_dotenv
+from app.core.config import settings
 
 load_dotenv()
 
-BOT_TOKEN = os.getenv("TG_BOT_TOKEN")
-CHAT_ID = os.getenv("TG_CHAT_ID")
+BOT_TOKEN = settings.TG_BOT_TOKEN
+CHAT_ID = settings.TG_CHAT_ID
+ANTI_SPAM_SECONDS = settings.TG_ANTI_SPAM_SECONDS
 
-LAST_ALERT = {"key": None, "time": 0}
-ANTI_SPAM_SECONDS = 10
+# Dict con timestamp del último envío por cada key.
+# Permite cooldowns independientes por dispositivo o tipo de alerta.
+_last_sent: dict[str, float] = {}
 
 
-def send_telegram_alert(message, image_path=None, key="default"):
-    global LAST_ALERT
-
+def send_telegram_alert(
+    message: str, image_path: str | None = None, key: str = "default"
+) -> bool:
     if not BOT_TOKEN or not CHAT_ID:
-        print("⚠️ Variables no cargadas (.env)")
+        print("⚠️ Telegram no configurado en .env (TG_BOT_TOKEN / TG_CHAT_ID)")
         return False
 
     now = time.time()
-
-    if LAST_ALERT["key"] == key and (now - LAST_ALERT["time"] < ANTI_SPAM_SECONDS):
-        print("⛔ Anti-spam activo")
+    if now - _last_sent.get(key, 0) < ANTI_SPAM_SECONDS:
+        print(f"⛔ Anti-spam activo para key '{key}' ({ANTI_SPAM_SECONDS}s)")
         return False
 
-    # Reservar slot de tiempo antes del intento
-    LAST_ALERT["key"] = key
-    LAST_ALERT["time"] = now
+    _last_sent[key] = now  # reservar slot antes del intento
 
     try:
         if image_path and os.path.exists(image_path):
@@ -47,23 +47,20 @@ def send_telegram_alert(message, image_path=None, key="default"):
                 timeout=5,
             )
 
-        success = r.status_code == 200
+        if r.status_code == 200:
+            print(f"📤 Telegram OK — key '{key}'")
+            return True
 
-        if not success:
-            # Liberar slot si el envío falló
-            LAST_ALERT["time"] = 0
-            print(f"❌ Telegram error {r.status_code}: {r.text}")
-        else:
-            print(f"📤 Telegram OK ({r.status_code})")
-
-        return success
+        _last_sent[key] = 0  # liberar slot para reintentar
+        print(f"❌ Telegram error {r.status_code}: {r.text}")
+        return False
 
     except requests.exceptions.Timeout:
-        LAST_ALERT["time"] = 0
-        print("❌ Error: timeout al contactar Telegram")
+        _last_sent[key] = 0
+        print("❌ Telegram: timeout")
         return False
 
     except Exception as e:
-        LAST_ALERT["time"] = 0
-        print(f"❌ Error inesperado: {e}")
+        _last_sent[key] = 0
+        print(f"❌ Telegram: error inesperado — {e}")
         return False

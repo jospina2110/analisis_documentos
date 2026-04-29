@@ -1,29 +1,15 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
-
 import Dashboard from "./components/Dashboard";
 import Login from "./components/Login";
 import ProtectedRoute from "./components/ProtectedRoute";
 
-
-// =========================
-// MAIN APP
-// =========================
-function App() {
+export default function App() {
   return (
     <Router>
       <Routes>
+        <Route path="/login" element={<Login />} />
 
-        {/* =========================
-            LOGIN
-        ========================= */}
-        <Route
-          path="/login"
-          element={<Login />}
-        />
-
-        {/* =========================
-            PROTECTED DASHBOARD
-        ========================= */}
+        {/* ✅ ruta "/" Y "/dashboard" apuntan al mismo dashboard */}
         <Route
           path="/"
           element={
@@ -32,18 +18,17 @@ function App() {
             </ProtectedRoute>
           }
         />
-
-        {/* =========================
-            FALLBACK
-        ========================= */}
         <Route
-          path="*"
-          element={<Navigate to="/" replace />}
+          path="/dashboard"
+          element={
+            <ProtectedRoute>
+              <Dashboard />
+            </ProtectedRoute>
+          }
         />
 
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Router>
   );
 }
-
-export default App;

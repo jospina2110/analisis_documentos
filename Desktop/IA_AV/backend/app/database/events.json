@@ -1,0 +1,19 @@
+[
+  {
+    "timestamp": "2026-04-28T23:57:21.124",
+    "data": {
+      "device_id": "ESP32_CAM_01",
+      "file": "data/images/frame_001.jpg",
+      "processed_image": "data/processed/frame_001_processed.jpg",
+      "result": {
+        "persons": 1,
+        "helmets": 0,
+        "helmet_status": "not_implemented",
+        "processed_image": "data/processed/frame_001_processed.jpg"
+      },
+      "alerts": [
+        "👷 Persona detectada"
+      ]
+    }
+  }
+]

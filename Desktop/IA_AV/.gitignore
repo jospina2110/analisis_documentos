@@ -1,0 +1,8 @@
+# Modelos YOLO
+*.pt
+*.onnx
+
+# Entorno
+.env
+.env.*
+!.env.example

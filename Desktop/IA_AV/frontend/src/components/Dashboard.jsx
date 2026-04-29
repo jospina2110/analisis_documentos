@@ -38,12 +38,13 @@ export default function Dashboard() {
     navigate("/login");
   };
 
-  const data = latest?.data?.result;
-  const persons = data?.persons ?? 0;
-  const helmetStatus = data?.helmet_status ?? "N/A";
-  const alertCount = events.filter((e) => e.data?.alerts?.length > 0).length;
-  const isDanger = helmetStatus === "not_detected" && persons > 0;
-
+const data = latest?.data?.data?.result || latest?.data?.result;
+const persons = data?.persons ?? 0;
+const helmetStatus = data?.helmet_status ?? "N/A";
+const alertCount = events.filter(
+  (e) => (e.data?.data?.alerts || e.data?.alerts || []).length > 0
+).length;
+const isDanger = helmetStatus === "not_detected" && persons > 0;
   return (
     <div style={s.page}>
       {/* Fondo */}

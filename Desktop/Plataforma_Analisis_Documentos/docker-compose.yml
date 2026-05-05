@@ -1,0 +1,56 @@
+services:
+  api:
+    build: .
+    container_name: analisis_docs_api
+    ports:
+      - "8000:8000"
+    environment:
+      - APP_NAME=Plataforma Analisis Documentos
+      - API_PREFIX=/api/v1
+      - DATABASE_URL=postgresql+psycopg://postgres:postgres@db:5432/analisis_docs
+      - DEBUG=true
+      - OLLAMA_BASE_URL=http://ollama:11434
+    depends_on:
+      - db
+      - ollama
+    volumes:
+      - ./:/app
+
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: analisis_docs_db
+    environment:
+      - POSTGRES_DB=analisis_docs
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: analisis_docs_ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+volumes:
+  pgdata:
+  ollama_data:
+
